@@ -1,0 +1,29 @@
+#!/bin/bash
+
+CONTAINER_NAME="${TRIM_APPNAME:-cloudflare_tunnel}"
+script_dir="$(cd -- "$(dirname -- "$0")" && pwd)"
+. "$script_dir/image"
+. "$script_dir/storage"
+
+case "$1" in
+start)
+    load_bundled_image || exit $?
+    prepare_data_owner || exit $?
+    run_compose up -d --remove-orphans --wait --wait-timeout 120
+    exit $?
+    ;;
+stop)
+    run_compose down
+    exit $?
+    ;;
+status)
+    if docker inspect --format '{{.State.Running}}' "$CONTAINER_NAME" 2>/dev/null | grep -q '^true$'; then
+        exit 0
+    fi
+    exit 3
+    ;;
+*)
+    fpk_error "未知命令：$1"
+    exit 1
+    ;;
+esac

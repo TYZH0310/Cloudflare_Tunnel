@@ -1,6 +1,6 @@
 # 构建与验证报告
 
-- 交付版本：`0.5.2`（历史归档 `0.5.0`、`0.5.1` 仍保留在 `release/`）
+- 交付版本：`0.0.0`（历史归档 `0.5.0`、`0.5.1`、`0.5.2` 仍保留在本地 `release/`）
 - 构建日期：2026-12-30（UTC）
 - 项目：Cloudflare_Tunnel（多架构 Docker 分支，默认端口 8050）
 - 上游：`cocardoso/cloudflared-manager`（MIT）
@@ -58,7 +58,7 @@
 | `tini` ELF | ELF64，e_machine=62 | ELF32，e_machine=40，硬浮点标志置位 | ELF64，e_machine=183 |
 | Node ELF | ELF64，e_machine=62 | ELF32，e_machine=40，硬浮点标志置位 | ELF64，e_machine=183 |
 | 基础层与新增层 `diff_id` 数量、内容摘要 | 全部一致 | 全部一致 | 全部一致 |
-| 配置字段：用户 `tunnelmgr`、入口 `tini --`、Cmd、环境变量、`/data` 卷、端口（0.5.0/0.5.1 为 8080，0.5.2 起为 8050）、健康检查 | 全部存在 | 全部存在 | 全部存在 |
+| 配置字段：用户 `tunnelmgr`、入口 `tini --`、Cmd、环境变量、`/data` 卷、端口（0.5.0/0.5.1 为 8080，0.0.0 起为 8050）、健康检查 | 全部存在 | 全部存在 | 全部存在 |
 | `crane validate --tarball` | PASS | PASS | PASS |
 | `crane push` 到本地临时 registry（先解压归档） | 成功；registry 接受 6 层 Docker manifest | 成功；registry 接受 6 层 Docker manifest，`arm/v7` | 成功；registry 接受 6 层 Docker manifest，`arm64/v8` |
 
@@ -107,20 +107,37 @@
 
 升级方式：加载对应架构的 0.5.1 归档后重建容器。原有 `/data` 卷保持不变。
 
-## 4.2 版本 0.5.2 更名与默认端口 8050
+## 4.2 版本 0.0.0 更名与默认端口 8050
 
 - 项目名统一改为 **Cloudflare_Tunnel**：`package.json`、README 标题、网页标题、界面名称与免责声明、Docker 镜像标签（`cloudflare_tunnel:<version>-<arch>`）、Compose 服务/容器/卷名、CI 工作流镜像名和 OCI 标题。
 - 默认 HTTP 端口从 `8080` 改为 **`8050`**：`apps/server/src/config.ts`、`Dockerfile` 的 `ENV PORT` / `EXPOSE` / `HEALTHCHECK`、`scripts/assemble-oci.py`、所有 Compose 文件（`${CFM_PORT:-8050}`）和 README。
 - 验证：`pnpm typecheck`、`pnpm build`、Web 119 个测试、共享包 22 个测试全部通过；不设置 `PORT` 启动构建后的服务端，`http://127.0.0.1:8050/api/health` 返回 200，首页包含 `Cloudflare_Tunnel` 标题。
-- 三个 0.5.2 单架构归档通过 `crane validate --tarball`，校验值见 `release/SHA256SUMS` 和 `release/verification/0.5.2-*.json`：
+- 三个 0.0.0 单架构归档通过 `crane validate --tarball`，校验值见 `release/SHA256SUMS` 和 `release/verification/0.0.0-*.json`：
 
 | 架构 | 归档 | SHA-256 |
 |---|---|---|
-| amd64 | `cloudflare_tunnel-0.5.2-amd64.tar.gz` | `68276c5017464fdffcd033f14200cd78c8d3a1fe408c6fde13c9acc47d470bfe` |
-| armv7 | `cloudflare_tunnel-0.5.2-armv7.tar.gz` | `d007deea6130cd1dbc4d37668e2279bc1e9bec9546227c74f2497d07cbeaac64` |
-| arm64 | `cloudflare_tunnel-0.5.2-arm64.tar.gz` | `cf9fa4e4c6f0dbf2eddbbf2f171ad2dcba6695f3d033303143d64425e1806f51` |
+| amd64 | `cloudflare_tunnel-0.0.0-amd64.tar.gz` | `c78b709aa6fa1873367c56f006af57231b13ed19afa9a32404457ac4e76b34dc` |
+| armv7 | `cloudflare_tunnel-0.0.0-armv7.tar.gz` | `8a82a8cac26e3f25a8a3a12c4e716f999eafdac661cbe28cd65fec60932ab77f` |
+| arm64 | `cloudflare_tunnel-0.0.0-arm64.tar.gz` | `b0c87e811dfc05cb985711a58fc115aff0ffc4fc3fa57809d3d5eff0f85117f4` |
 
 升级时用新标签重建容器，原有 `/data` 卷保持不变；若宿主机 8050 已被占用，设置 `CFM_PORT` 即可。
+
+## 4.3 飞牛 fnOS 安装包（.fpk）
+
+新增 `deploy/fnos/fpk/` 源目录和 `scripts/build-fpk.py`，使用官方 `fnpack 1.3.4`（`--nosign` 侧载包）把对应架构的 Docker 镜像打包进 `.fpk`：
+
+- 安装回调与 `cmd/main start` 校验 `app/image/image.sha256` 并 `docker load` 导入内置镜像，Compose 使用 `pull_policy: never`，安装与启动都不需要访问镜像仓库。
+- `cmd/main` 管理容器 start / stop / status；`prepare_data_owner` 将 `${TRIM_PKGVAR}` 属主设为 `10001:10001`（与容器内 `tunnelmgr` 一致）；安装向导 `wizard/install` 可修改 Web 端口（默认 8050）。
+- 构建脚本在 Windows 上规范化所有脚本为 LF 换行、`cmd/*` 为 `0755`、其它文件为 `0644`，恢复 UTF-8 文本并重新计算 manifest 中 `app.tgz` 的 MD5 `checksum`（fnpack 在 Windows 上会破坏 UTF-8 中文与执行权限）。
+- 自检覆盖 manifest 版本/平台/端口/校验和、wizard UTF-8、`cmd/main` 执行权限、内置镜像 SHA-256、`image/reference` 与 Compose 端口。
+
+| 飞牛设备 | FPK | FPK SHA-256 |
+|---|---|---|
+| x86-64 | `cloudflare_tunnel-0.0.0-x86-fnos.fpk` | `2608dab1f4814eb9b90d9d9e298454e813fb41ab53a7feabf846c24cbd7d31dd` |
+| ARMv7 32 位 | `cloudflare_tunnel-0.0.0-armv7-fnos.fpk` | `11e187979cb5ea711141d92a0058c929b167b02ada9ec7d1941e5365f03e58c7` |
+| ARM64 64 位 | `cloudflare_tunnel-0.0.0-arm64-fnos.fpk` | `cb8cf33c7b3f68a2d733cb5a438fbdfffaff4da934738f6fde1f31a5a3fb776f` |
+
+未验证项：当前环境没有飞牛 fnOS 实机，因此未在飞牛应用中心实际安装 `.fpk`；包结构、生命周期脚本、权限与校验和已按官方 fnpack 1.3.4 规范和社区可用 FPK 实现校验。
 
 说明：服务端 19 个失败仅出现在 Windows 本机。CI 在 `ubuntu-latest` 上运行完整测试；本次环境没有 Docker 守护进程或 WSL，因此没有在本机执行 Linux 容器内的测试，也没有实际运行 `pnpm e2e` 的原生 webServer 命令（其 shell 语法依赖 POSIX 环境）；端到端测试通过临时配置使用本机 Edge 并连接手动启动的假 API/服务端完成，临时配置未纳入交付。
 

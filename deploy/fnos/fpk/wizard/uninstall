@@ -1,0 +1,17 @@
+[
+  {
+    "stepTitle": "卸载 Cloudflare_Tunnel",
+    "items": [
+      {
+        "type": "radio",
+        "field": "wizard_delete_data",
+        "label": "应用数据",
+        "initValue": "false",
+        "options": [
+          { "label": "保留数据（推荐，重装后可恢复）", "value": "false" },
+          { "label": "删除数据（不可恢复）", "value": "true" }
+        ]
+      }
+    ]
+  }
+]

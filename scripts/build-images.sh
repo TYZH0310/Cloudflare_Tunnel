@@ -4,13 +4,13 @@
 #
 # Usage:
 #   bash scripts/build-images.sh
-#   VERSION=0.5.2 PUSH=1 bash scripts/build-images.sh
+#   VERSION=0.0.0 PUSH=1 bash scripts/build-images.sh
 #   SETUP_QEMU=1 bash scripts/build-images.sh   # on an x86-64 Linux host without binfmt
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 IMAGE="${IMAGE:-cloudflare_tunnel}"
-VERSION="${VERSION:-0.5.2}"
+VERSION="${VERSION:-0.0.0}"
 OUT_DIR="${OUT_DIR:-$ROOT/release}"
 ARCHES="${ARCHES:-amd64 armv7 arm64}"
 PUSH="${PUSH:-0}"

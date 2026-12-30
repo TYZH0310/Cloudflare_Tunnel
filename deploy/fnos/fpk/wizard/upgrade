@@ -1,0 +1,11 @@
+[
+  {
+    "stepTitle": "升级 Cloudflare_Tunnel",
+    "items": [
+      {
+        "type": "tips",
+        "helpText": "升级会保留 /data 中的管理员、会话、Tunnel 设置与加密密钥。<br>请确认下载的 FPK 与设备架构一致（x86 / arm）。"
+      }
+    ]
+  }
+]

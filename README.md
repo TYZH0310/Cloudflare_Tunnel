@@ -18,6 +18,8 @@
 | 32 位 ARM 设备（ARMv7 硬浮点，如部分旧款 NAS / 路由器） | `linux/arm/v7` | `deploy/compose/armv7.yaml` | `cloudflare_tunnel:latest-armv7` |
 | 64 位 ARM 设备（树莓派 4/5、ARM 云主机、Apple Silicon） | `linux/arm64` | `deploy/compose/arm64.yaml` | `cloudflare_tunnel:latest-arm64` |
 
+**飞牛 fnOS 用户**可以直接安装 [`.fpk` 应用包](#飞牛-fnos-安装包fpk)，无需手动执行 Compose。
+
 ### 2. 启动容器
 
 仓库提供两种获取镜像的方式，任选其一：
@@ -26,14 +28,14 @@
 
 ```bash
 # 把 amd64 换成 armv7 或 arm64
-docker load -i cloudflare_tunnel-0.5.2-amd64.tar.gz
+docker load -i cloudflare_tunnel-0.0.0-amd64.tar.gz
 docker compose -f deploy/compose/amd64.yaml up -d
 ```
 
 x86-64 也可以直接用根目录的 `docker-compose.yml`：
 
 ```bash
-docker load -i cloudflare_tunnel-0.5.2-amd64.tar.gz
+docker load -i cloudflare_tunnel-0.0.0-amd64.tar.gz
 docker compose up -d
 ```
 
@@ -132,9 +134,11 @@ Linux 上若取消注释 `network_mode: host`，`ports` 映射不再生效，此
 
 | 架构 | Docker 平台 | 镜像内 `cloudflared` | 独立标签（发布时） | 本地归档 |
 |---|---|---|---|---|
-| x86-64 | `linux/amd64` | `cloudflared-linux-amd64` | `0.5.2-amd64`、`latest-amd64` | `cloudflare_tunnel-0.5.2-amd64.tar.gz` |
-| ARMv7 32 位硬浮点 | `linux/arm/v7` | `cloudflared-linux-armhf` | `0.5.2-armv7`、`latest-armv7` | `cloudflare_tunnel-0.5.2-armv7.tar.gz` |
-| ARMv8 64 位 | `linux/arm64` | `cloudflared-linux-arm64` | `0.5.2-arm64`、`latest-arm64` | `cloudflare_tunnel-0.5.2-arm64.tar.gz` |
+| x86-64 | `linux/amd64` | `cloudflared-linux-amd64` | `0.0.0-amd64`、`latest-amd64` | `cloudflare_tunnel-0.0.0-amd64.tar.gz` |
+| ARMv7 32 位硬浮点 | `linux/arm/v7` | `cloudflared-linux-armhf` | `0.0.0-armv7`、`latest-armv7` | `cloudflare_tunnel-0.0.0-armv7.tar.gz` |
+| ARMv8 64 位 | `linux/arm64` | `cloudflared-linux-arm64` | `0.0.0-arm64`、`latest-arm64` | `cloudflare_tunnel-0.0.0-arm64.tar.gz` |
+
+每个架构还额外生成一个自带对应镜像的飞牛 fnOS 安装包：`cloudflare_tunnel-0.0.0-<arch>-fnos.fpk`。
 
 说明：
 
@@ -145,6 +149,32 @@ Linux 上若取消注释 `network_mode: host`，`ports` 映射不再生效，此
 - GHCR 包第一次推送后默认可能是私有的，需要在 GitHub 包设置中改为公开，匿名 `docker pull` 才能使用。
 
 ## 网络与源站地址
+
+## 飞牛 fnOS 安装包（.fpk）
+
+Release 中同时提供三个自带离线镜像的 `.fpk` 包，安装时**无需访问镜像仓库**，只需要飞牛已安装并启动 Docker 应用：
+
+| 飞牛设备 | 安装包 | FPK 内 `platform` |
+|---|---|---|
+| x86-64 飞牛 | `cloudflare_tunnel-0.0.0-x86-fnos.fpk` | `x86` |
+| 32 位 ARMv7 飞牛 | `cloudflare_tunnel-0.0.0-armv7-fnos.fpk` | `arm` |
+| 64 位 ARM64 飞牛 | `cloudflare_tunnel-0.0.0-arm64-fnos.fpk` | `arm` |
+
+安装方法：
+
+1. 在 GitHub Release 下载与设备架构对应的 `.fpk`。
+2. 飞牛 **应用中心 → 手动安装**，选择该 `.fpk`；安装向导可修改 Web 端口（默认 `8050`）。
+3. 安装回调会校验内置镜像的 SHA-256 并 `docker load` 导入；启动后打开桌面图标即可访问。
+
+FPK 源文件在 [`deploy/fnos/fpk/`](deploy/fnos/fpk/)，用官方 `fnpack 1.3.4` 打包：
+
+```bash
+python scripts/build-fpk.py --arch x86 --image-archive release/cloudflare_tunnel-0.0.0-amd64.tar.gz
+python scripts/build-fpk.py --arch armv7 --image-archive release/cloudflare_tunnel-0.0.0-armv7.tar.gz
+python scripts/build-fpk.py --arch arm64 --image-archive release/cloudflare_tunnel-0.0.0-arm64.tar.gz
+```
+
+打包脚本会在 Windows 上规范化脚本为 LF 换行与 `0755` 执行权限，并校验包内镜像摘要、架构标识与端口配置。`.fpk` 为无签名侧载包，不能直接上架官方应用中心。
 
 容器里的 `127.0.0.1` 指的是**容器自己**，不是宿主机。公开主机名的源站可以写：
 
@@ -171,7 +201,7 @@ Linux 上若取消注释 `network_mode: host`，`ports` 映射不再生效，此
 升级步骤：
 
 ```bash
-docker load -i cloudflare_tunnel-0.5.2-amd64.tar.gz   # 或拉取新的 GHCR 标签
+docker load -i cloudflare_tunnel-0.0.0-amd64.tar.gz   # 或拉取新的 GHCR 标签
 docker compose -f deploy/compose/amd64.yaml up -d
 ```
 
@@ -193,8 +223,8 @@ bash scripts/build-images.sh
 
 1. 只构建一个目标平台（`linux/amd64`、`linux/arm/v7`、`linux/arm64` 中当前选中的那个）。
 2. 用 `--load` 载入本机，并实际运行镜像里的 `/usr/local/bin/cloudflared --version` 验证二进制能启动。
-3. 用 `docker save | gzip` 导出 `release/cloudflare_tunnel-0.5.2-<arch>.tar.gz`，生成 SHA-256。
-4. 给本地镜像打 `cloudflare_tunnel:0.5.2-<arch>` 和 `cloudflare_tunnel:latest-<arch>` 标签。
+3. 用 `docker save | gzip` 导出 `release/cloudflare_tunnel-0.0.0-<arch>.tar.gz`，生成 SHA-256。
+4. 给本地镜像打 `cloudflare_tunnel:0.0.0-<arch>` 和 `cloudflare_tunnel:latest-<arch>` 标签。
 
 在 x86-64 Linux 上交叉构建 ARM 镜像，如果宿主机没有注册 binfmt，可以先运行：
 
@@ -225,9 +255,9 @@ docker run --privileged --rm tonistiigi/binfmt --install arm64,arm
 
 ```text
 release/
-  cloudflare_tunnel-0.5.2-amd64.tar.gz
-  cloudflare_tunnel-0.5.2-armv7.tar.gz
-  cloudflare_tunnel-0.5.2-arm64.tar.gz
+  cloudflare_tunnel-0.0.0-amd64.tar.gz
+  cloudflare_tunnel-0.0.0-armv7.tar.gz
+  cloudflare_tunnel-0.0.0-arm64.tar.gz
   SHA256SUMS
 ```
 

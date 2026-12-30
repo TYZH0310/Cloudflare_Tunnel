@@ -1,0 +1,29 @@
+#!/bin/bash
+
+# 校验并导入随 FPK 打包的单架构镜像；安装和启动都不需要访问镜像仓库。
+load_bundled_image() {
+    local bundle="${TRIM_APPDEST:?}/image" reference expected actual
+    [ -d "$bundle" ] || { fpk_error '安装包缺少内置镜像目录，请重新下载对应架构的 FPK。'; return 1; }
+    [ -f "$bundle/image.tar.gz" ] && [ -f "$bundle/image.sha256" ] && [ -f "$bundle/reference" ] || {
+        fpk_error '内置镜像文件不完整，请重新下载安装包。'; return 1
+    }
+    reference="$(cat "$bundle/reference")"
+    [[ "$reference" =~ ^cloudflare_tunnel:[A-Za-z0-9_.-]+$ ]] || {
+        fpk_error '内置镜像引用无效。'; return 1
+    }
+    if docker image inspect "$reference" >/dev/null 2>&1; then
+        return 0
+    fi
+    expected="$(cat "$bundle/image.sha256")"
+    [[ "$expected" =~ ^[a-f0-9]{64}$ ]] || { fpk_error '内置镜像校验记录无效。'; return 1; }
+    printf '%s\n' '正在校验内置镜像…'
+    actual="$(sha256sum "$bundle/image.tar.gz" | awk '{print $1}')" || return 1
+    [ "$actual" = "$expected" ] || { fpk_error '内置镜像 SHA-256 校验失败，安装包可能已损坏。'; return 1; }
+    command -v docker >/dev/null 2>&1 || { fpk_error '找不到 Docker，请先安装并启动飞牛 Docker 应用。'; return 1; }
+    printf '%s\n' '正在导入内置镜像（无需联网）…'
+    docker load -i "$bundle/image.tar.gz" || { fpk_error '内置镜像导入失败，请检查 Docker 与剩余磁盘空间。'; return 1; }
+    docker image inspect "$reference" >/dev/null 2>&1 || {
+        fpk_error '导入后找不到配套镜像，请重新下载对应架构的 FPK。'; return 1
+    }
+    return 0
+}

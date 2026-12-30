@@ -1,0 +1,44 @@
+#!/bin/bash
+
+fpk_error() {
+    if [ -n "${TRIM_TEMP_LOGFILE:-}" ]; then
+        printf '%s\n' "$1" > "$TRIM_TEMP_LOGFILE"
+    else
+        printf '%s\n' "$1" >&2
+    fi
+    return 1
+}
+
+# 容器内以 tunnelmgr (UID/GID 10001) 运行，确保持久化目录可写。
+prepare_data_owner() {
+    local var="${TRIM_PKGVAR:?}" resolved
+    [[ "$var" = /* ]] && [ -d "$var" ] || { fpk_error '应用数据目录不存在或不是绝对路径。'; return 1; }
+    resolved="$(readlink -f -- "$var")" || { fpk_error '无法解析应用数据目录。'; return 1; }
+    [ -n "$resolved" ] && [ "$resolved" != / ] || { fpk_error '不能修改根目录属主。'; return 1; }
+    chown -R 10001:10001 "$resolved" || { fpk_error '无法设置应用数据目录属主。'; return 1; }
+    return 0
+}
+
+run_compose() {
+    local compose="${TRIM_APPDEST:?}/docker/docker-compose.yaml"
+    local output status
+    command -v docker >/dev/null 2>&1 || { fpk_error '找不到 Docker，请先安装并启动飞牛 Docker 应用。'; return 1; }
+    [ -f "$compose" ] || { fpk_error '应用容器配置缺失，请重新下载安装包。'; return 1; }
+    output="$(mktemp)" || { fpk_error '无法创建临时日志。'; return 1; }
+    docker compose --project-name "${TRIM_APPNAME:-cloudflare_tunnel}" -f "$compose" "$@" >"$output" 2>&1
+    status=$?
+    cat "$output"
+    if [ "$status" -ne 0 ]; then
+        local reason='Docker 操作失败，请查看应用日志。'
+        if grep -Eqi 'port is already allocated|address already in use|bind.*port.*failed' "$output"; then
+            reason='Web 端口已被占用，请卸载后重新安装并在向导里换一个端口。'
+        elif grep -Eqi 'no space left|read-only file system|permission denied' "$output"; then
+            reason='存储空间或目录权限异常，请检查剩余空间与 Docker 状态。'
+        elif grep -Eqi 'unhealthy|did not become healthy|timeout.*health' "$output"; then
+            reason='容器未能在 120 秒内健康启动，请查看应用日志。'
+        fi
+        fpk_error "$reason 日志位置：/var/log/apps/${TRIM_APPNAME:-cloudflare_tunnel}.log"
+    fi
+    rm -f -- "$output"
+    return "$status"
+}

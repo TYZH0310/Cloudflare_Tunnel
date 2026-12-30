@@ -1,0 +1,22 @@
+# 由 cmd/main 在飞牛宿主机上执行；镜像已随 FPK 打包，安装时不联网拉取。
+services:
+  cloudflare_tunnel:
+    image: cloudflare_tunnel:0.0.0-x86
+    pull_policy: never
+    container_name: "${TRIM_APPNAME:-cloudflare_tunnel}"
+    restart: unless-stopped
+    stop_grace_period: 30s
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      - "${wizard_port:-8050}:8050"
+    environment:
+      NODE_ENV: production
+      SERVICE_BACKEND: process
+      CLOUDFLARED_BIN: /usr/local/bin/cloudflared
+      DATA_DIR: /data
+      ETC_DIR: /data/etc
+      WEB_DIST: /app/web
+      PORT: 8050
+    volumes:
+      - "${TRIM_PKGVAR:?缺少应用数据目录}:/data"
