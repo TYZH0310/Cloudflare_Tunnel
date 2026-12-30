@@ -1,0 +1,19 @@
+# Cloudflare_Tunnel — default example for x86-64 (linux/amd64).
+# ARMv7 and ARM64 have their own examples under deploy/compose/.
+# Run with: docker compose up -d   (UI at http://<host>:8050)
+services:
+  cloudflare_tunnel:
+    image: ${CFM_IMAGE:-cloudflare_tunnel:latest-amd64}
+    container_name: cloudflare_tunnel
+    restart: unless-stopped
+    ports:
+      - "${CFM_PORT:-8050}:${CFM_PORT:-8050}"
+    environment:
+      PORT: ${CFM_PORT:-8050}
+    volumes:
+      - cloudflare_tunnel-data:/data
+    # Linux only: share the host network so routes can use 127.0.0.1 services of the host.
+    # network_mode: host
+
+volumes:
+  cloudflare_tunnel-data:

@@ -1,0 +1,19 @@
+# Cloudflare_Tunnel — ARMv8 64-bit (linux/arm64), single-architecture image.
+# Load the archive first:  docker load -i cloudflare_tunnel-0.5.2-arm64.tar.gz
+# Or use a GHCR tag:       CFM_IMAGE=ghcr.io/tyzh0310/cloudflare_tunnel:latest-arm64 docker compose -f deploy/compose/arm64.yaml up -d
+services:
+  cloudflare_tunnel:
+    image: ${CFM_IMAGE:-cloudflare_tunnel:latest-arm64}
+    container_name: cloudflare_tunnel
+    restart: unless-stopped
+    ports:
+      - "${CFM_PORT:-8050}:${CFM_PORT:-8050}"
+    environment:
+      PORT: ${CFM_PORT:-8050}
+    volumes:
+      - cloudflare_tunnel-data:/data
+    # Linux only: share the host network so routes can use 127.0.0.1 services of the host.
+    # network_mode: host
+
+volumes:
+  cloudflare_tunnel-data:

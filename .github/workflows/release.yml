@@ -1,0 +1,177 @@
+name: release
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  meta:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+    steps:
+      - id: v
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ "${GITHUB_REF_NAME}" == *-* ]]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+
+  tarball:
+    needs: [meta, verify]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: bash scripts/package-release.sh "${GITHUB_REF_NAME}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: proxmox-tarball
+          path: |
+            release/cloudflared-manager-${{ github.ref_name }}.tar.gz
+            release/cloudflared-manager-${{ github.ref_name }}.tar.gz.sha256
+          if-no-files-found: error
+
+  image:
+    # Each architecture is built, verified, pushed and exported as its own
+    # single-architecture image. There is deliberately no combined manifest.
+    needs: [meta, verify]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            platform: linux/amd64
+          - arch: armv7
+            platform: linux/arm/v7
+          - arch: arm64
+            platform: linux/arm64
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-qemu-action@v4
+        if: matrix.arch != 'amd64'
+        with:
+          platforms: ${{ matrix.arch == 'armv7' && 'arm' || 'arm64' }}
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Compute architecture-specific tags
+        id: tags
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+          PRERELEASE: ${{ needs.meta.outputs.prerelease }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          primary="${image}:${VERSION}-${ARCH}"
+          latest=""
+          if [[ "$PRERELEASE" != "true" ]]; then
+            latest="${image}:latest-${ARCH}"
+          fi
+          {
+            echo "image=$image"
+            echo "primary=$primary"
+            echo "latest=$latest"
+          } >> "$GITHUB_OUTPUT"
+      - name: Build one architecture
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          push: false
+          load: true
+          tags: ${{ steps.tags.outputs.primary }}
+          build-args: APP_VERSION=${{ needs.meta.outputs.version }}
+          cache-from: type=gha,scope=${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.arch }}
+      - name: Verify the target image and bundled connector
+        run: |
+          docker image inspect "${{ steps.tags.outputs.primary }}" --format '{{.Os}}/{{.Architecture}}{{.Variant}}'
+          docker run --rm --platform "${{ matrix.platform }}" \
+            --entrypoint /usr/local/bin/cloudflared \
+            "${{ steps.tags.outputs.primary }}" --version
+      - name: Push architecture-specific tags
+        run: |
+          if [[ -n "${{ steps.tags.outputs.latest }}" ]]; then
+            docker tag "${{ steps.tags.outputs.primary }}" "${{ steps.tags.outputs.latest }}"
+            docker push "${{ steps.tags.outputs.latest }}"
+          fi
+          docker push "${{ steps.tags.outputs.primary }}"
+      - name: Export a single-architecture image archive
+        run: |
+          mkdir -p release
+          archive="release/cloudflare_tunnel-${{ needs.meta.outputs.version }}-${{ matrix.arch }}.tar.gz"
+          if [[ -n "${{ steps.tags.outputs.latest }}" ]]; then
+            docker save "${{ steps.tags.outputs.primary }}" "${{ steps.tags.outputs.latest }}" | gzip -9 > "$archive"
+          else
+            docker save "${{ steps.tags.outputs.primary }}" | gzip -9 > "$archive"
+          fi
+          sha256sum "$archive" > "$archive.sha256"
+          ls -lh "$archive"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: image-${{ matrix.arch }}
+          path: |
+            release/cloudflare_tunnel-${{ needs.meta.outputs.version }}-${{ matrix.arch }}.tar.gz
+            release/cloudflare_tunnel-${{ needs.meta.outputs.version }}-${{ matrix.arch }}.tar.gz.sha256
+          if-no-files-found: error
+
+  publish:
+    needs: [meta, tarball, image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Build combined checksums
+        run: |
+          cd release-assets
+          ls -lah
+          sha256sum ./*.tar.gz > SHA256SUMS
+          cat SHA256SUMS
+      - name: Create GitHub release with all separate packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PRERELEASE: ${{ needs.meta.outputs.prerelease }}
+        run: |
+          flags=(--generate-notes --title "Cloudflared Manager ${GITHUB_REF_NAME}")
+          if [[ "$PRERELEASE" == "true" ]]; then
+            flags+=(--prerelease)
+          fi
+          gh release create "${GITHUB_REF_NAME}" "${flags[@]}" ./release-assets/*

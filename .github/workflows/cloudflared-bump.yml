@@ -1,0 +1,47 @@
+name: cloudflared-bump
+# Opens a pull request when Cloudflare publishes a newer cloudflared, so the Docker image
+# (which bundles cloudflared) can be released with it.
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - id: versions
+        run: |
+          latest=$(gh api repos/cloudflare/cloudflared/releases/latest --jq .tag_name)
+          current=$(sed -n 's/^ARG CLOUDFLARED_VERSION=//p' Dockerfile)
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
+          echo "current=$current" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - if: steps.versions.outputs.latest != steps.versions.outputs.current
+        # The image verifies the binary against these digests, taken from the release's own assets.
+        run: |
+          tag=${{ steps.versions.outputs.latest }}
+          digest() { gh api "repos/cloudflare/cloudflared/releases/tags/$tag" --jq ".assets[] | select(.name == \"cloudflared-linux-$1\") | .digest" | sed 's/^sha256://'; }
+          amd64=$(digest amd64); arm64=$(digest arm64); armhf=$(digest armhf)
+          [[ ${#amd64} == 64 && ${#arm64} == 64 && ${#armhf} == 64 ]] || { echo "missing digests for $tag"; exit 1; }
+          sed -i -e "s/^ARG CLOUDFLARED_VERSION=.*/ARG CLOUDFLARED_VERSION=$tag/" \
+                 -e "s/^ARG CLOUDFLARED_SHA256_AMD64=.*/ARG CLOUDFLARED_SHA256_AMD64=$amd64/" \
+                 -e "s/^ARG CLOUDFLARED_SHA256_ARM64=.*/ARG CLOUDFLARED_SHA256_ARM64=$arm64/" \
+                 -e "s/^ARG CLOUDFLARED_SHA256_ARMHF=.*/ARG CLOUDFLARED_SHA256_ARMHF=$armhf/" Dockerfile
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - if: steps.versions.outputs.latest != steps.versions.outputs.current
+        uses: peter-evans/create-pull-request@v8
+        with:
+          branch: chore/cloudflared-${{ steps.versions.outputs.latest }}
+          commit-message: "chore(docker): bump cloudflared to ${{ steps.versions.outputs.latest }}"
+          title: "chore(docker): bump cloudflared to ${{ steps.versions.outputs.latest }}"
+          body: |
+            cloudflared ${{ steps.versions.outputs.latest }} is available (image currently bundles ${{ steps.versions.outputs.current }}).
+            Merge, then tag a release to publish a new Docker image.
