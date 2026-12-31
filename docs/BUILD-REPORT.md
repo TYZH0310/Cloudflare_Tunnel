@@ -139,6 +139,19 @@
 
 未验证项：当前环境没有飞牛 fnOS 实机，因此未在飞牛应用中心实际安装 `.fpk`；包结构、生命周期脚本、权限与校验和已按官方 fnpack 1.3.4 规范和社区可用 FPK 实现校验。
 
+## 4.4 OpenWrt / ImmortalWrt ARMv8 安装包（.ipk）
+
+新增 `scripts/build-openwrt-ipk.py`，生成符合 OpenWrt 24.10 / ImmortalWrt 的 `.ipk`（gzip 压缩 tar，含 `./debian-binary`、`./control.tar.gz`、`./data.tar.gz`）：
+
+- `Architecture: aarch64_generic`、`Package: cloudflare-tunnel`、`Version: 0.0.0`、`Depends: libc`；
+- `data.tar.gz` 含 `/etc/init.d/cloudflare-tunnel`（`#!/bin/sh /etc/rc.common`，START=95）、`/etc/config/cloudflare-tunnel`（UCI：port 8050、data_dir、image_tag、network）、`/etc/uci-defaults/99-cloudflare-tunnel`、`/usr/bin/cloudflare-tunnel` CLI，以及 `/usr/share/cloudflare-tunnel/image.tar.gz`（arm64 镜像归档）、`image.sha256`、`reference`、`version`、`README.md`；
+- init 脚本先校验内置镜像 SHA-256，再 `docker load` 导入，创建 `/opt/cloudflare_tunnel-data` 并 `chown 10001:10001`，用 `docker create` + `docker start` 创建/启动容器（沿用镜像自带 ENTRYPOINT/CMD，避免 LuCI 表单空命令问题）；支持 `bridge` 与 `host` 网络；
+- `postinst` 启用服务并提示设置 `data_dir`，`prerm` 停止并删除容器（保留数据目录）；配置文件列入 `conffiles`。
+
+产物：`release/cloudflare-tunnel_0.0.0_aarch64_generic.ipk`，99,485,235 字节，SHA-256 `0237506978031147bec875bb8ca324e48b26cb46f2bc73298ba8c84498d3e773`。包内全部 shell 脚本通过 `shellcheck -s sh`，并校验了归档结构、权限、LF 换行和内置镜像字节一致性。
+
+未验证项：当前环境没有 OpenWrt 实机，未在真实 `opkg install` 下安装；安装前需通过 `opkg print-architecture` 确认设备包含 `aarch64_generic`，否则用 `--force-architecture`。由于 ipk 约 95 MB，安装时建议设置 `TMPDIR` 到 U 盘，避免 `/tmp` 内存盘空间不足。
+
 说明：服务端 19 个失败仅出现在 Windows 本机。CI 在 `ubuntu-latest` 上运行完整测试；本次环境没有 Docker 守护进程或 WSL，因此没有在本机执行 Linux 容器内的测试，也没有实际运行 `pnpm e2e` 的原生 webServer 命令（其 shell 语法依赖 POSIX 环境）；端到端测试通过临时配置使用本机 Edge 并连接手动启动的假 API/服务端完成，临时配置未纳入交付。
 
 ## 5. 构建方式与差异

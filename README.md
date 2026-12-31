@@ -20,6 +20,8 @@
 
 **飞牛 fnOS 用户**可以直接安装 [`.fpk` 应用包](#飞牛-fnos-安装包fpk)，无需手动执行 Compose。
 
+**OpenWrt / ImmortalWrt ARMv8 用户**可以安装 [`.ipk` 软件包](#openwrt--immortalwrt-安装包ipk)，一条命令自动导入内置镜像并创建容器。
+
 ### 2. 启动容器
 
 仓库提供两种获取镜像的方式，任选其一：
@@ -173,6 +175,38 @@ python scripts/build-fpk.py --arch arm64 --image-archive release/cloudflare_tunn
 ```
 
 打包脚本会在 Windows 上规范化脚本为 LF 换行与 `0755` 执行权限，并校验包内镜像摘要、架构标识与端口配置。`.fpk` 为无签名侧载包，不能直接上架官方应用中心。
+
+## OpenWrt / ImmortalWrt 安装包（.ipk）
+
+Release 提供 ARMv8（aarch64）的 `cloudflare-tunnel_0.0.0_aarch64_generic.ipk`，内含 arm64 Docker 镜像归档、init 脚本和 UCI 配置。前置条件：已安装并启动飞牛/OpenWrt 的 Docker 服务（`dockerd` / `luci-app-dockerman`），并有至少 200 MB 可用存储（建议 U 盘/硬盘）。
+
+先确认架构匹配：
+
+```bash
+opkg print-architecture | grep aarch64
+```
+
+上传 `.ipk` 到 U 盘挂载目录（如 `/mnt/sda1/`），然后安装并启动：
+
+```bash
+TMPDIR=/mnt/sda1/tmp mkdir -p /mnt/sda1/tmp
+TMPDIR=/mnt/sda1/tmp opkg install /mnt/sda1/cloudflare-tunnel_0.0.0_aarch64_generic.ipk
+
+# 修改数据目录到持久化存储（默认 /opt/cloudflare_tunnel-data）
+uci set cloudflare-tunnel.main.data_dir='/mnt/sda1/cloudflare_tunnel-data'
+uci commit cloudflare-tunnel
+
+# 初始化脚本会校验内置镜像 SHA-256、docker load 导入并创建容器
+/etc/init.d/cloudflare-tunnel start
+```
+
+访问 `http://<OpenWrt IP>:8050`。常用命令：`cloudflare-tunnel status`、`cloudflare-tunnel logs`、`cloudflare-tunnel url`。若想让隧道访问 OpenWrt 本机的 `127.0.0.1` 服务，执行 `uci set cloudflare-tunnel.main.network='host'` 并重启服务。若 opkg 报架构不匹配，加 `--force-architecture`（包内没有在宿主机直接运行的 ELF，只有 arm64 Docker 镜像）。
+
+构建方式：
+
+```bash
+python scripts/build-openwrt-ipk.py --image-archive release/cloudflare_tunnel-0.0.0-arm64.tar.gz
+```
 
 ## 网络与源站地址
 
