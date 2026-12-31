@@ -148,8 +148,6 @@ Linux 上若取消注释 `network_mode: host`，`ports` 映射不再生效，此
 - `armv7` 指 ARMv7-A、硬浮点（`armhf`）。ARMv6、Raspberry Pi 1/Zero 第一代等软浮点设备不在支持范围内。
 - GHCR 包第一次推送后默认可能是私有的，需要在 GitHub 包设置中改为公开，匿名 `docker pull` 才能使用。
 
-## 网络与源站地址
-
 ## 飞牛 fnOS 安装包（.fpk）
 
 Release 中同时提供三个自带离线镜像的 `.fpk` 包，安装时**无需访问镜像仓库**，只需要飞牛已安装并启动 Docker 应用：
@@ -175,6 +173,8 @@ python scripts/build-fpk.py --arch arm64 --image-archive release/cloudflare_tunn
 ```
 
 打包脚本会在 Windows 上规范化脚本为 LF 换行与 `0755` 执行权限，并校验包内镜像摘要、架构标识与端口配置。`.fpk` 为无签名侧载包，不能直接上架官方应用中心。
+
+## 网络与源站地址
 
 容器里的 `127.0.0.1` 指的是**容器自己**，不是宿主机。公开主机名的源站可以写：
 
