@@ -150,7 +150,7 @@
 
 产物：`release/cloudflare-tunnel_0.0.0_aarch64_generic.ipk`，99,485,235 字节，SHA-256 `0237506978031147bec875bb8ca324e48b26cb46f2bc73298ba8c84498d3e773`。包内全部 shell 脚本通过 `shellcheck -s sh`，并校验了归档结构、权限、LF 换行和内置镜像字节一致性。
 
-未验证项：当前环境没有 OpenWrt 实机，未在真实 `opkg install` 下安装；安装前需通过 `opkg print-architecture` 确认设备包含 `aarch64_generic`，否则用 `--force-architecture`。由于 ipk 约 95 MB，安装时建议设置 `TMPDIR` 到 U 盘，避免 `/tmp` 内存盘空间不足。
+未验证项：当前环境没有 OpenWrt 实机，未在真实 `opkg install` 下安装；安装前需通过 `opkg print-architecture` 确认设备包含 `aarch64_generic`，否则用 `--force-architecture`。由于 ipk 约 95 MB，安装时建议 `opkg --tmp-dir /mnt/sda1/tmp install ...`，避免 `/tmp` 内存盘空间不足。
 
 说明：服务端 19 个失败仅出现在 Windows 本机。CI 在 `ubuntu-latest` 上运行完整测试；本次环境没有 Docker 守护进程或 WSL，因此没有在本机执行 Linux 容器内的测试，也没有实际运行 `pnpm e2e` 的原生 webServer 命令（其 shell 语法依赖 POSIX 环境）；端到端测试通过临时配置使用本机 Edge 并连接手动启动的假 API/服务端完成，临时配置未纳入交付。
 

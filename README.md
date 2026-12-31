@@ -189,8 +189,8 @@ opkg print-architecture | grep aarch64
 上传 `.ipk` 到 U 盘挂载目录（如 `/mnt/sda1/`），然后安装并启动：
 
 ```bash
-TMPDIR=/mnt/sda1/tmp mkdir -p /mnt/sda1/tmp
-TMPDIR=/mnt/sda1/tmp opkg install /mnt/sda1/cloudflare-tunnel_0.0.0_aarch64_generic.ipk
+mkdir -p /mnt/sda1/tmp
+opkg --tmp-dir /mnt/sda1/tmp install /mnt/sda1/cloudflare-tunnel_0.0.0_aarch64_generic.ipk
 
 # 修改数据目录到持久化存储（默认 /opt/cloudflare_tunnel-data）
 uci set cloudflare-tunnel.main.data_dir='/mnt/sda1/cloudflare_tunnel-data'
